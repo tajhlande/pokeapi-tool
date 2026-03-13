@@ -5,7 +5,6 @@ author_url: https://github.com/tajhlande/pokeapi-tool
 git_url: https://github.com/tajhlande/pokeapi-tool.git
 description: An Open WebUI tool implementation of a Python client for the PokeAPI v2 REST API that provides access to Pokémon data including abilities, moves, types, items, berries, and more.
 required_open_webui_version: 0.8.0
-requirements: open-webui, requests, urllib3, pydantic>=2.0.0
 version: 1.0.0
 license: MIT
 """
