@@ -5,22 +5,21 @@ author_url: https://github.com/tajhlande/pokeapi-tool
 git_url: https://github.com/tajhlande/pokeapi-tool.git
 description: An Open WebUI tool implementation of a Python client for the PokeAPI v2 REST API that provides access to Pokémon data including abilities, moves, types, items, berries, and more.
 required_open_webui_version: 0.8.0
-version: 1.0.0
+version: 1.1.0
 license: MIT
 """
 
+import asyncio
 import time
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import urljoin
 
 try:
-    import requests
-    from requests.adapters import HTTPAdapter
-    from urllib3.util.retry import Retry
+    import httpx
 except ImportError:
     raise ImportError(
-        "The 'requests' library is required. Install it with: pip install requests"
+        "The 'httpx' library is required. Install it with: pip install httpx"
     )
 
 try:
@@ -116,18 +115,16 @@ class PokeAPIClient:
         self.cache_max_size = cache_max_size
         self.cache_max_age = cache_max_age_hours * 3600  # Convert to seconds
         self.cache: OrderedDict[str, CacheEntry] = OrderedDict()
+        self._client: Optional[httpx.AsyncClient] = None
 
-        # Configure session with retry strategy
-        self._session = requests.Session()
-        retry_strategy = Retry(
-            total=retries,
-            backoff_factor=1,
-            status_forcelist=[429, 500, 502, 503, 504],
-            allowed_methods=["GET", "HEAD", "OPTIONS"],
-        )
-        adapter = HTTPAdapter(max_retries=retry_strategy)
-        self._session.mount("http://", adapter)
-        self._session.mount("https://", adapter)
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Get or create the async httpx client."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout,
+                limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+            )
+        return self._client
 
     def _get_from_cache(self, cache_key: str) -> Optional[Any]:
         """Retrieve a value from cache if it exists and is not expired."""
@@ -171,7 +168,7 @@ class PokeAPIClient:
         for key in expired_keys:
             del self.cache[key]
 
-    def _make_request(
+    async def _make_request(
         self,
         method: str,
         endpoint: str,
@@ -188,12 +185,13 @@ class PokeAPIClient:
             if cached_data is not None:
                 return cached_data
 
+        client = await self._get_client()
+
         try:
-            response = self._session.request(
+            response = await client.request(
                 method=method,
                 url=url,
                 params=params,
-                timeout=self.timeout,
             )
             self._handle_response(response)
 
@@ -205,19 +203,19 @@ class PokeAPIClient:
 
             return data
 
-        except requests.exceptions.Timeout:
+        except httpx.TimeoutException:
             raise APIConnectionError(f"Request timed out after {self.timeout} seconds")
-        except requests.exceptions.ConnectionError as e:
+        except httpx.ConnectError as e:
             raise APIConnectionError(f"Failed to connect to PokeAPI: {str(e)}")
-        except requests.exceptions.RequestException as e:
+        except httpx.HTTPError as e:
             raise APIConnectionError(f"Request failed: {str(e)}")
 
-    def _handle_response(self, response: requests.Response) -> None:
+    def _handle_response(self, response: httpx.Response) -> None:
         """Handle the HTTP response."""
         if response.status_code == 200:
             return
         elif response.status_code == 404:
-            raise ResourceNotFoundError("Resource", response.url)
+            raise ResourceNotFoundError("Resource", str(response.url))
         elif response.status_code == 429:
             raise RateLimitError()
         else:
@@ -231,14 +229,14 @@ class PokeAPIClient:
                 status_code=response.status_code,
             )
 
-    def get_list(
+    async def get_list(
         self, endpoint: str, limit: int = 20, offset: int = 0
     ) -> Dict[str, Any]:
         """Get a paginated list of resources."""
         params = {"limit": limit, "offset": offset}
-        return self._make_request("GET", endpoint, params=params)
+        return await self._make_request("GET", endpoint, params=params)
 
-    def get_all_resources(
+    async def get_all_resources(
         self, endpoint: str, batch_size: int = 100, delay: float = 0.1
     ) -> List[Dict[str, Any]]:
         """Get all resources from an endpoint, handling pagination automatically."""
@@ -246,7 +244,7 @@ class PokeAPIClient:
         offset = 0
 
         while True:
-            response = self.get_list(endpoint, limit=batch_size, offset=offset)
+            response = await self.get_list(endpoint, limit=batch_size, offset=offset)
             all_results.extend(response["results"])
 
             if response["next"] is None:
@@ -254,255 +252,255 @@ class PokeAPIClient:
 
             offset += batch_size
             if delay > 0:
-                time.sleep(delay)
+                await asyncio.sleep(delay)
 
         return all_results
 
-    def get_resource(self, endpoint: str, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_resource(self, endpoint: str, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get a single resource by ID or name."""
         resource_path = f"{endpoint}/{identifier}"
-        return self._make_request("GET", resource_path)
+        return await self._make_request("GET", resource_path)
 
-    def get_pokemon(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_pokemon(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokémon."""
-        return self.get_resource("pokemon", identifier)
+        return await self.get_resource("pokemon", identifier)
 
-    def get_pokemon_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_pokemon_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of Pokémon."""
-        return self.get_list("pokemon", limit, offset)
+        return await self.get_list("pokemon", limit, offset)
 
-    def get_pokemon_encounters(
+    async def get_pokemon_encounters(
         self, identifier: Union[str, int]
     ) -> List[Dict[str, Any]]:
         """Get location areas where a Pokémon can be encountered."""
         resource_path = f"pokemon/{identifier}/encounters"
-        return self._make_request("GET", resource_path)
+        return await self._make_request("GET", resource_path)
 
-    def get_pokemon_species(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_pokemon_species(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokémon species."""
-        return self.get_resource("pokemon-species", identifier)
+        return await self.get_resource("pokemon-species", identifier)
 
-    def get_pokemon_form(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_pokemon_form(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokémon form."""
-        return self.get_resource("pokemon-form", identifier)
+        return await self.get_resource("pokemon-form", identifier)
 
-    def get_ability(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_ability(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokémon ability."""
-        return self.get_resource("ability", identifier)
+        return await self.get_resource("ability", identifier)
 
-    def get_ability_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_ability_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of abilities."""
-        return self.get_list("ability", limit, offset)
+        return await self.get_list("ability", limit, offset)
 
-    def get_move(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_move(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokémon move."""
-        return self.get_resource("move", identifier)
+        return await self.get_resource("move", identifier)
 
-    def get_move_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_move_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of moves."""
-        return self.get_list("move", limit, offset)
+        return await self.get_list("move", limit, offset)
 
-    def get_type(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_type(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokémon type."""
-        return self.get_resource("type", identifier)
+        return await self.get_resource("type", identifier)
 
-    def get_type_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_type_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of types."""
-        return self.get_list("type", limit, offset)
+        return await self.get_list("type", limit, offset)
 
-    def get_stat(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_stat(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokémon stat."""
-        return self.get_resource("stat", identifier)
+        return await self.get_resource("stat", identifier)
 
-    def get_stat_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_stat_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of stats."""
-        return self.get_list("stat", limit, offset)
+        return await self.get_list("stat", limit, offset)
 
-    def get_berry(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_berry(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a berry."""
-        return self.get_resource("berry", identifier)
+        return await self.get_resource("berry", identifier)
 
-    def get_berry_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_berry_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of berries."""
-        return self.get_list("berry", limit, offset)
+        return await self.get_list("berry", limit, offset)
 
-    def get_berry_firmness(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_berry_firmness(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about berry firmness."""
-        return self.get_resource("berry-firmness", identifier)
+        return await self.get_resource("berry-firmness", identifier)
 
-    def get_berry_flavor(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_berry_flavor(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about berry flavor."""
-        return self.get_resource("berry-flavor", identifier)
+        return await self.get_resource("berry-flavor", identifier)
 
-    def get_item(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_item(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an item."""
-        return self.get_resource("item", identifier)
+        return await self.get_resource("item", identifier)
 
-    def get_item_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_item_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of items."""
-        return self.get_list("item", limit, offset)
+        return await self.get_list("item", limit, offset)
 
-    def get_item_attribute(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_item_attribute(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an item attribute."""
-        return self.get_resource("item-attribute", identifier)
+        return await self.get_resource("item-attribute", identifier)
 
-    def get_item_category(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_item_category(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an item category."""
-        return self.get_resource("item-category", identifier)
+        return await self.get_resource("item-category", identifier)
 
-    def get_item_fling_effect(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_item_fling_effect(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an item fling effect."""
-        return self.get_resource("item-fling-effect", identifier)
+        return await self.get_resource("item-fling-effect", identifier)
 
-    def get_item_pocket(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_item_pocket(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an item pocket."""
-        return self.get_resource("item-pocket", identifier)
+        return await self.get_resource("item-pocket", identifier)
 
-    def get_generation(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_generation(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a generation."""
-        return self.get_resource("generation", identifier)
+        return await self.get_resource("generation", identifier)
 
-    def get_generation_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_generation_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of generations."""
-        return self.get_list("generation", limit, offset)
+        return await self.get_list("generation", limit, offset)
 
-    def get_pokedex(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_pokedex(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pokédex."""
-        return self.get_resource("pokedex", identifier)
+        return await self.get_resource("pokedex", identifier)
 
-    def get_version(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_version(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a game version."""
-        return self.get_resource("version", identifier)
+        return await self.get_resource("version", identifier)
 
-    def get_version_group(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_version_group(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a version group."""
-        return self.get_resource("version-group", identifier)
+        return await self.get_resource("version-group", identifier)
 
-    def get_machine(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_machine(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a machine."""
-        return self.get_resource("machine", identifier)
+        return await self.get_resource("machine", identifier)
 
-    def get_location(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_location(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a location."""
-        return self.get_resource("location", identifier)
+        return await self.get_resource("location", identifier)
 
-    def get_location_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_location_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of locations."""
-        return self.get_list("location", limit, offset)
+        return await self.get_list("location", limit, offset)
 
-    def get_location_area(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_location_area(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a location area."""
-        return self.get_resource("location-area", identifier)
+        return await self.get_resource("location-area", identifier)
 
-    def get_location_area_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_location_area_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of location areas."""
-        return self.get_list("location-area", limit, offset)
+        return await self.get_list("location-area", limit, offset)
 
-    def get_pal_park_area(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_pal_park_area(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a Pal Park area."""
-        return self.get_resource("pal-park-area", identifier)
+        return await self.get_resource("pal-park-area", identifier)
 
-    def get_region(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_region(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a region."""
-        return self.get_resource("region", identifier)
+        return await self.get_resource("region", identifier)
 
-    def get_region_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_region_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of regions."""
-        return self.get_list("region", limit, offset)
+        return await self.get_list("region", limit, offset)
 
-    def get_encounter_method(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_encounter_method(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an encounter method."""
-        return self.get_resource("encounter-method", identifier)
+        return await self.get_resource("encounter-method", identifier)
 
-    def get_encounter_condition(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_encounter_condition(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an encounter condition."""
-        return self.get_resource("encounter-condition", identifier)
+        return await self.get_resource("encounter-condition", identifier)
 
-    def get_encounter_condition_value(
+    async def get_encounter_condition_value(
         self, identifier: Union[str, int]
     ) -> Dict[str, Any]:
         """Get detailed information about an encounter condition value."""
-        return self.get_resource("encounter-condition-value", identifier)
+        return await self.get_resource("encounter-condition-value", identifier)
 
-    def get_evolution_chain(self, identifier: int) -> Dict[str, Any]:
+    async def get_evolution_chain(self, identifier: int) -> Dict[str, Any]:
         """Get detailed information about an evolution chain."""
-        return self.get_resource("evolution-chain", identifier)
+        return await self.get_resource("evolution-chain", identifier)
 
-    def get_evolution_chain_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_evolution_chain_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of evolution chains."""
-        return self.get_list("evolution-chain", limit, offset)
+        return await self.get_list("evolution-chain", limit, offset)
 
-    def get_evolution_trigger(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_evolution_trigger(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an evolution trigger."""
-        return self.get_resource("evolution-trigger", identifier)
+        return await self.get_resource("evolution-trigger", identifier)
 
-    def get_contest_type(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_contest_type(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a contest type."""
-        return self.get_resource("contest-type", identifier)
+        return await self.get_resource("contest-type", identifier)
 
-    def get_contest_effect(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_contest_effect(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a contest effect."""
-        return self.get_resource("contest-effect", identifier)
+        return await self.get_resource("contest-effect", identifier)
 
-    def get_super_contest_effect(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_super_contest_effect(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a super contest effect."""
-        return self.get_resource("super-contest-effect", identifier)
+        return await self.get_resource("super-contest-effect", identifier)
 
-    def get_language(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_language(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a language."""
-        return self.get_resource("language", identifier)
+        return await self.get_resource("language", identifier)
 
-    def get_language_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_language_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of languages."""
-        return self.get_list("language", limit, offset)
+        return await self.get_list("language", limit, offset)
 
-    def get_growth_rate(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_growth_rate(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a growth rate."""
-        return self.get_resource("growth-rate", identifier)
+        return await self.get_resource("growth-rate", identifier)
 
-    def get_nature(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_nature(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a nature."""
-        return self.get_resource("nature", identifier)
+        return await self.get_resource("nature", identifier)
 
-    def get_nature_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
+    async def get_nature_list(self, limit: int = 20, offset: int = 0) -> Dict[str, Any]:
         """Get a paginated list of natures."""
-        return self.get_list("nature", limit, offset)
+        return await self.get_list("nature", limit, offset)
 
-    def get_characteristic(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_characteristic(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a characteristic."""
-        return self.get_resource("characteristic", identifier)
+        return await self.get_resource("characteristic", identifier)
 
-    def get_egg_group(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_egg_group(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about an egg group."""
-        return self.get_resource("egg-group", identifier)
+        return await self.get_resource("egg-group", identifier)
 
-    def get_gender(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_gender(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a gender."""
-        return self.get_resource("gender", identifier)
+        return await self.get_resource("gender", identifier)
 
-    def get_move_damage_class(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_move_damage_class(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a move damage class."""
-        return self.get_resource("move-damage-class", identifier)
+        return await self.get_resource("move-damage-class", identifier)
 
-    def get_move_learn_method(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_move_learn_method(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a move learn method."""
-        return self.get_resource("move-learn-method", identifier)
+        return await self.get_resource("move-learn-method", identifier)
 
-    def get_move_target(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_move_target(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a move target."""
-        return self.get_resource("move-target", identifier)
+        return await self.get_resource("move-target", identifier)
 
-    def get_move_ailment(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_move_ailment(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a move ailment."""
-        return self.get_resource("move-ailment", identifier)
+        return await self.get_resource("move-ailment", identifier)
 
-    def get_move_battle_style(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_move_battle_style(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a move battle style."""
-        return self.get_resource("move-battle-style", identifier)
+        return await self.get_resource("move-battle-style", identifier)
 
-    def get_move_category(self, identifier: Union[str, int]) -> Dict[str, Any]:
+    async def get_move_category(self, identifier: Union[str, int]) -> Dict[str, Any]:
         """Get detailed information about a move category."""
-        return self.get_resource("move-category", identifier)
+        return await self.get_resource("move-category", identifier)
 
     def clear_cache(self) -> None:
         """Clear the in-memory cache."""
@@ -532,17 +530,18 @@ class PokeAPIClient:
         self._cleanup_expired_entries()
         return initial_size - len(self.cache)
 
-    def close(self) -> None:
+    async def close(self) -> None:
         """Close the HTTP session."""
-        self._session.close()
+        if self._client is not None:
+            await self._client.aclose()
 
-    def __enter__(self):
-        """Context manager entry."""
+    async def __aenter__(self):
+        """Async context manager entry."""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        """Context manager exit."""
-        self.close()
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Async context manager exit."""
+        await self.close()
 
 
 # =============================================================================
@@ -601,7 +600,7 @@ class Tools:
     # Pokemon Tools
     # =========================================================================
 
-    def get_pokemon(self, identifier: Union[str, int]) -> str:
+    async def get_pokemon(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a Pokémon.
 
@@ -610,12 +609,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_pokemon(identifier)
+            result = await self._client.get_pokemon(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_pokemon_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_pokemon_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of Pokémon.
 
@@ -625,12 +624,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_pokemon_list(limit=limit, offset=offset)
+            result = await self._client.get_pokemon_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_pokemon_encounters(self, identifier: Union[str, int]) -> str:
+    async def get_pokemon_encounters(self, identifier: Union[str, int]) -> str:
         """
         Get location areas where a Pokémon can be encountered.
 
@@ -639,12 +638,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_pokemon_encounters(identifier)
+            result = await self._client.get_pokemon_encounters(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_pokemon_species(self, identifier: Union[str, int]) -> str:
+    async def get_pokemon_species(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a Pokémon species.
 
@@ -653,7 +652,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_pokemon_species(identifier)
+            result = await self._client.get_pokemon_species(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -662,7 +661,7 @@ class Tools:
     # Ability Tools
     # =========================================================================
 
-    def get_ability(self, identifier: Union[str, int]) -> str:
+    async def get_ability(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a Pokémon ability.
 
@@ -671,12 +670,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_ability(identifier)
+            result = await self._client.get_ability(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_ability_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_ability_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of abilities.
 
@@ -686,7 +685,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_ability_list(limit=limit, offset=offset)
+            result = await self._client.get_ability_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -695,7 +694,7 @@ class Tools:
     # Move Tools
     # =========================================================================
 
-    def get_move(self, identifier: Union[str, int]) -> str:
+    async def get_move(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a Pokémon move.
 
@@ -704,12 +703,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_move(identifier)
+            result = await self._client.get_move(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_move_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_move_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of moves.
 
@@ -719,7 +718,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_move_list(limit=limit, offset=offset)
+            result = await self._client.get_move_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -728,7 +727,7 @@ class Tools:
     # Type Tools
     # =========================================================================
 
-    def get_type(self, identifier: Union[str, int]) -> str:
+    async def get_type(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a Pokémon type.
 
@@ -737,12 +736,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_type(identifier)
+            result = await self._client.get_type(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_type_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_type_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of types.
 
@@ -752,7 +751,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_type_list(limit=limit, offset=offset)
+            result = await self._client.get_type_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -761,7 +760,7 @@ class Tools:
     # Item Tools
     # =========================================================================
 
-    def get_item(self, identifier: Union[str, int]) -> str:
+    async def get_item(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about an item.
 
@@ -770,12 +769,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_item(identifier)
+            result = await self._client.get_item(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_item_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_item_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of items.
 
@@ -785,7 +784,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_item_list(limit=limit, offset=offset)
+            result = await self._client.get_item_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -794,7 +793,7 @@ class Tools:
     # Berry Tools
     # =========================================================================
 
-    def get_berry(self, identifier: Union[str, int]) -> str:
+    async def get_berry(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a berry.
 
@@ -803,12 +802,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_berry(identifier)
+            result = await self._client.get_berry(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_berry_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_berry_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of berries.
 
@@ -818,7 +817,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_berry_list(limit=limit, offset=offset)
+            result = await self._client.get_berry_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -827,7 +826,7 @@ class Tools:
     # Game Tools
     # =========================================================================
 
-    def get_generation(self, identifier: Union[str, int]) -> str:
+    async def get_generation(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a generation.
 
@@ -836,12 +835,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_generation(identifier)
+            result = await self._client.get_generation(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_generation_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_generation_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of generations.
 
@@ -851,12 +850,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_generation_list(limit=limit, offset=offset)
+            result = await self._client.get_generation_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_pokedex(self, identifier: Union[str, int]) -> str:
+    async def get_pokedex(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a Pokédex.
 
@@ -865,7 +864,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_pokedex(identifier)
+            result = await self._client.get_pokedex(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -874,7 +873,7 @@ class Tools:
     # Location Tools
     # =========================================================================
 
-    def get_location(self, identifier: Union[str, int]) -> str:
+    async def get_location(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a location.
 
@@ -883,12 +882,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_location(identifier)
+            result = await self._client.get_location(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_location_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_location_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of locations.
 
@@ -898,12 +897,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_location_list(limit=limit, offset=offset)
+            result = await self._client.get_location_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_region(self, identifier: Union[str, int]) -> str:
+    async def get_region(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a region.
 
@@ -912,12 +911,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_region(identifier)
+            result = await self._client.get_region(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_region_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_region_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of regions.
 
@@ -927,7 +926,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_region_list(limit=limit, offset=offset)
+            result = await self._client.get_region_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -936,7 +935,7 @@ class Tools:
     # Evolution Tools
     # =========================================================================
 
-    def get_evolution_chain(self, identifier: int) -> str:
+    async def get_evolution_chain(self, identifier: int) -> str:
         """
         Get detailed information about an evolution chain.
 
@@ -945,12 +944,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_evolution_chain(identifier)
+            result = await self._client.get_evolution_chain(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_evolution_chain_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_evolution_chain_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of evolution chains.
 
@@ -960,7 +959,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_evolution_chain_list(limit=limit, offset=offset)
+            result = await self._client.get_evolution_chain_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -969,7 +968,7 @@ class Tools:
     # Nature Tools
     # =========================================================================
 
-    def get_nature(self, identifier: Union[str, int]) -> str:
+    async def get_nature(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a nature.
 
@@ -978,12 +977,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_nature(identifier)
+            result = await self._client.get_nature(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_nature_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_nature_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of natures.
 
@@ -993,7 +992,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_nature_list(limit=limit, offset=offset)
+            result = await self._client.get_nature_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -1002,7 +1001,7 @@ class Tools:
     # Stat Tools
     # =========================================================================
 
-    def get_stat(self, identifier: Union[str, int]) -> str:
+    async def get_stat(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a Pokémon stat.
 
@@ -1011,12 +1010,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_stat(identifier)
+            result = await self._client.get_stat(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_stat_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_stat_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of stats.
 
@@ -1026,7 +1025,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_stat_list(limit=limit, offset=offset)
+            result = await self._client.get_stat_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -1035,7 +1034,7 @@ class Tools:
     # Language Tools
     # =========================================================================
 
-    def get_language(self, identifier: Union[str, int]) -> str:
+    async def get_language(self, identifier: Union[str, int]) -> str:
         """
         Get detailed information about a language.
 
@@ -1044,12 +1043,12 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_language(identifier)
+            result = await self._client.get_language(identifier)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
 
-    def get_language_list(self, limit: int = 20, offset: int = 0) -> str:
+    async def get_language_list(self, limit: int = 20, offset: int = 0) -> str:
         """
         Get a paginated list of languages.
 
@@ -1059,7 +1058,7 @@ class Tools:
         """
         import json
         try:
-            result = self._client.get_language_list(limit=limit, offset=offset)
+            result = await self._client.get_language_list(limit=limit, offset=offset)
             return json.dumps(result, indent=2)
         except Exception as e:
             return json.dumps({"error": str(e)})
@@ -1070,16 +1069,16 @@ class Tools:
 # =============================================================================
 
 
-if __name__ == "__main__":
+async def main():
     # Example usage of the PokeAPI client
     print("PokeAPI Python Client - Example Usage")
     print("=" * 50)
 
     # Initialize the client
-    with PokeAPIClient() as client:
+    async with PokeAPIClient() as client:
         # Get a Pokemon by name
         print("\n1. Getting Pokemon by name:")
-        pikachu = client.get_pokemon("pikachu")
+        pikachu = await client.get_pokemon("pikachu")
         print(f"   Name: {pikachu['name']}")
         print(f"   Height: {pikachu['height']} decimetres")
         print(f"   Weight: {pikachu['weight']} hectograms")
@@ -1090,13 +1089,13 @@ if __name__ == "__main__":
 
         # Get a Pokemon by ID
         print("\n2. Getting Pokemon by ID:")
-        charizard = client.get_pokemon(6)
+        charizard = await client.get_pokemon(6)
         print(f"   Name: {charizard['name']}")
         print(f"   Sprite URL: {charizard['sprites']['front_default']}")
 
         # Get a list of Pokemon
         print("\n3. Getting list of Pokemon:")
-        pokemon_list = client.get_pokemon_list(limit=5)
+        pokemon_list = await client.get_pokemon_list(limit=5)
         print(f"   Total Pokemon: {pokemon_list['count']}")
         print(f"   First 5:")
         for p in pokemon_list["results"]:
@@ -1104,13 +1103,13 @@ if __name__ == "__main__":
 
         # Get an ability
         print("\n4. Getting an ability:")
-        ability = client.get_ability("static")
+        ability = await client.get_ability("static")
         print(f"   Name: {ability['name']}")
         print(f"   Effect: {ability['effect_entries'][0]['short_effect']}")
 
         # Get a move
         print("\n5. Getting a move:")
-        move = client.get_move("thunderbolt")
+        move = await client.get_move("thunderbolt")
         print(f"   Name: {move['name']}")
         print(f"   Power: {move['power']}")
         print(f"   Type: {move['type']['name']}")
@@ -1118,7 +1117,7 @@ if __name__ == "__main__":
 
         # Get a type
         print("\n6. Getting type information:")
-        electric_type = client.get_type("electric")
+        electric_type = await client.get_type("electric")
         print(f"   Name: {electric_type['name']}")
         print(f"   Weak against:")
         for t in electric_type["damage_relations"]["double_damage_from"]:
@@ -1129,27 +1128,27 @@ if __name__ == "__main__":
 
         # Get a berry
         print("\n7. Getting a berry:")
-        berry = client.get_berry("cheri")
+        berry = await client.get_berry("cheri")
         print(f"   Name: {berry['name']}")
         print(f"   Growth time: {berry['growth_time']} hours")
         print(f"   Max harvest: {berry['max_harvest']}")
 
         # Get an item
         print("\n8. Getting an item:")
-        item = client.get_item("potion")
+        item = await client.get_item("potion")
         print(f"   Name: {item['name']}")
         print(f"   Cost: {item['cost']}")
 
         # Get a generation
         print("\n9. Getting generation info:")
-        gen1 = client.get_generation("generation-i")
+        gen1 = await client.get_generation("generation-i")
         print(f"   Name: {gen1['name']}")
         print(f"   Main region: {gen1['main_region']['name']}")
         print(f"   Pokemon species introduced: {len(gen1['pokemon_species'])}")
 
         # Get an evolution chain
         print("\n10. Getting evolution chain:")
-        chain = client.get_evolution_chain(1)
+        chain = await client.get_evolution_chain(1)
         print(f"    Base species: {chain['chain']['species']['name']}")
         if chain["chain"]["evolves_to"]:
             print(f"    Evolves to: {chain['chain']['evolves_to'][0]['species']['name']}")
@@ -1157,7 +1156,7 @@ if __name__ == "__main__":
         # Get Pokemon encounters
         print("\n11. Getting Pokemon encounter locations:")
         try:
-            encounters = client.get_pokemon_encounters("pikachu")
+            encounters = await client.get_pokemon_encounters("pikachu")
             print(f"    Found {len(encounters)} encounter locations")
             if encounters:
                 print(f"    Example: {encounters[0]['location_area']['name']}")
@@ -1171,8 +1170,12 @@ if __name__ == "__main__":
 
         # Test cache hit (second call should use cache)
         print(f"\n13. Testing cache (second call for Pikachu):")
-        pikachu_cached = client.get_pokemon("pikachu")
+        pikachu_cached = await client.get_pokemon("pikachu")
         print(f"    Name: {pikachu_cached['name']} (from cache)")
 
     print("\n" + "=" * 50)
     print("Example completed!")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

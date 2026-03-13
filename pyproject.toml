@@ -6,6 +6,7 @@ requires-python = ">=3.8"
 dependencies = [
     "requests>=2.31.0",
     "pydantic>=2.0.0",
+    "httpx>=0.28.1",
 ]
 
 [project.optional-dependencies]
@@ -23,4 +24,8 @@ packages = ["."]
 [dependency-groups]
 dev = [
     "pytest>=8.3.5",
+    "pytest-asyncio>=0.21.0",
 ]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

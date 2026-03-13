@@ -4,9 +4,10 @@ Unit tests for the PokeAPI Python client.
 This test file covers all public functions in the PokeAPIClient class.
 """
 
+import asyncio
 import time
 from collections import OrderedDict
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch, MagicMock, AsyncMock
 
 import pytest
 
@@ -210,8 +211,9 @@ class TestCacheMethods:
 class TestGenericMethods:
     """Tests for generic API methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_list(self, mock_request):
         """Test getting a paginated list of resources."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -224,14 +226,15 @@ class TestGenericMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_list("pokemon", limit=2, offset=0)
+        result = await client.get_list("pokemon", limit=2, offset=0)
 
         assert result["count"] == 100
         assert len(result["results"]) == 2
         mock_request.assert_called_once()
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_resource(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_resource(self, mock_request):
         """Test getting a single resource."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -239,13 +242,14 @@ class TestGenericMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_resource("pokemon", "pikachu")
+        result = await client.get_resource("pokemon", "pikachu")
 
         assert result["name"] == "test"
         mock_request.assert_called_once()
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_all_resources(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_all_resources(self, mock_request):
         """Test getting all resources with pagination."""
         mock_response1 = Mock()
         mock_response1.status_code = 200
@@ -268,7 +272,7 @@ class TestGenericMethods:
         mock_request.side_effect = [mock_response1, mock_response2]
 
         client = PokeAPIClient()
-        results = client.get_all_resources("pokemon", batch_size=10, delay=0)
+        results = await client.get_all_resources("pokemon", batch_size=10, delay=0)
 
         assert len(results) == 20
 
@@ -281,8 +285,9 @@ class TestGenericMethods:
 class TestPokemonMethods:
     """Tests for Pokemon-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pokemon(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pokemon(self, mock_request):
         """Test getting a Pokemon by name."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -297,13 +302,14 @@ class TestPokemonMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pokemon("pikachu")
+        result = await client.get_pokemon("pikachu")
 
         assert result["name"] == "pikachu"
         assert result["height"] == 4
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pokemon_by_id(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pokemon_by_id(self, mock_request):
         """Test getting a Pokemon by ID."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -311,12 +317,13 @@ class TestPokemonMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pokemon(25)
+        result = await client.get_pokemon(25)
 
         assert result["id"] == 25
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pokemon_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pokemon_list(self, mock_request):
         """Test getting a paginated list of Pokemon."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -329,12 +336,13 @@ class TestPokemonMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pokemon_list(limit=1)
+        result = await client.get_pokemon_list(limit=1)
 
         assert result["count"] == 1000
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pokemon_encounters(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pokemon_encounters(self, mock_request):
         """Test getting Pokemon encounter locations."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -347,13 +355,14 @@ class TestPokemonMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pokemon_encounters("pikachu")
+        result = await client.get_pokemon_encounters("pikachu")
 
         assert len(result) == 1
         assert result[0]["location_area"]["name"] == "kanto-route-1"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pokemon_species(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pokemon_species(self, mock_request):
         """Test getting Pokemon species data."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -365,12 +374,13 @@ class TestPokemonMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pokemon_species("pikachu")
+        result = await client.get_pokemon_species("pikachu")
 
         assert result["name"] == "pikachu"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pokemon_form(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pokemon_form(self, mock_request):
         """Test getting Pokemon form data."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -382,7 +392,7 @@ class TestPokemonMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pokemon_form("pikachu")
+        result = await client.get_pokemon_form("pikachu")
 
         assert result["name"] == "pikachu"
 
@@ -395,8 +405,9 @@ class TestPokemonMethods:
 class TestAbilityMethods:
     """Tests for Ability-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_ability(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_ability(self, mock_request):
         """Test getting an ability."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -410,12 +421,13 @@ class TestAbilityMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_ability("static")
+        result = await client.get_ability("static")
 
         assert result["name"] == "static"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_ability_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_ability_list(self, mock_request):
         """Test getting a list of abilities."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -426,7 +438,7 @@ class TestAbilityMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_ability_list(limit=1)
+        result = await client.get_ability_list(limit=1)
 
         assert result["count"] == 300
 
@@ -439,8 +451,9 @@ class TestAbilityMethods:
 class TestMoveMethods:
     """Tests for Move-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move(self, mock_request):
         """Test getting a move."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -454,13 +467,14 @@ class TestMoveMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move("thunderbolt")
+        result = await client.get_move("thunderbolt")
 
         assert result["name"] == "thunderbolt"
         assert result["power"] == 90
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move_list(self, mock_request):
         """Test getting a list of moves."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -471,7 +485,7 @@ class TestMoveMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move_list(limit=1)
+        result = await client.get_move_list(limit=1)
 
         assert result["count"] == 900
 
@@ -484,8 +498,9 @@ class TestMoveMethods:
 class TestTypeMethods:
     """Tests for Type-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_type(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_type(self, mock_request):
         """Test getting a type."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -500,12 +515,13 @@ class TestTypeMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_type("electric")
+        result = await client.get_type("electric")
 
         assert result["name"] == "electric"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_type_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_type_list(self, mock_request):
         """Test getting a list of types."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -516,7 +532,7 @@ class TestTypeMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_type_list(limit=1)
+        result = await client.get_type_list(limit=1)
 
         assert result["count"] == 20
 
@@ -529,8 +545,9 @@ class TestTypeMethods:
 class TestStatMethods:
     """Tests for Stat-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_stat(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_stat(self, mock_request):
         """Test getting a stat."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -542,12 +559,13 @@ class TestStatMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_stat("hp")
+        result = await client.get_stat("hp")
 
         assert result["name"] == "hp"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_stat_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_stat_list(self, mock_request):
         """Test getting a list of stats."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -558,7 +576,7 @@ class TestStatMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_stat_list(limit=1)
+        result = await client.get_stat_list(limit=1)
 
         assert result["count"] == 8
 
@@ -571,8 +589,9 @@ class TestStatMethods:
 class TestBerryMethods:
     """Tests for Berry-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_berry(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_berry(self, mock_request):
         """Test getting a berry."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -585,12 +604,13 @@ class TestBerryMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_berry("cheri")
+        result = await client.get_berry("cheri")
 
         assert result["name"] == "cheri"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_berry_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_berry_list(self, mock_request):
         """Test getting a list of berries."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -601,12 +621,13 @@ class TestBerryMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_berry_list(limit=1)
+        result = await client.get_berry_list(limit=1)
 
         assert result["count"] == 64
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_berry_firmness(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_berry_firmness(self, mock_request):
         """Test getting berry firmness."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -617,12 +638,13 @@ class TestBerryMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_berry_firmness("soft")
+        result = await client.get_berry_firmness("soft")
 
         assert result["name"] == "soft"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_berry_flavor(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_berry_flavor(self, mock_request):
         """Test getting berry flavor."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -633,7 +655,7 @@ class TestBerryMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_berry_flavor("spicy")
+        result = await client.get_berry_flavor("spicy")
 
         assert result["name"] == "spicy"
 
@@ -646,8 +668,9 @@ class TestBerryMethods:
 class TestItemMethods:
     """Tests for Item-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_item(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_item(self, mock_request):
         """Test getting an item."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -659,12 +682,13 @@ class TestItemMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_item("potion")
+        result = await client.get_item("potion")
 
         assert result["name"] == "potion"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_item_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_item_list(self, mock_request):
         """Test getting a list of items."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -675,12 +699,13 @@ class TestItemMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_item_list(limit=1)
+        result = await client.get_item_list(limit=1)
 
         assert result["count"] == 1000
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_item_attribute(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_item_attribute(self, mock_request):
         """Test getting an item attribute."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -691,12 +716,13 @@ class TestItemMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_item_attribute("countable")
+        result = await client.get_item_attribute("countable")
 
         assert result["name"] == "countable"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_item_category(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_item_category(self, mock_request):
         """Test getting an item category."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -707,12 +733,13 @@ class TestItemMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_item_category("stat-boosts")
+        result = await client.get_item_category("stat-boosts")
 
         assert result["name"] == "stat-boosts"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_item_fling_effect(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_item_fling_effect(self, mock_request):
         """Test getting an item fling effect."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -723,12 +750,13 @@ class TestItemMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_item_fling_effect("badly-poisoned")
+        result = await client.get_item_fling_effect("badly-poisoned")
 
         assert result["name"] == "badly-poisoned"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_item_pocket(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_item_pocket(self, mock_request):
         """Test getting an item pocket."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -739,7 +767,7 @@ class TestItemMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_item_pocket("misc")
+        result = await client.get_item_pocket("misc")
 
         assert result["name"] == "misc"
 
@@ -752,8 +780,9 @@ class TestItemMethods:
 class TestGameMethods:
     """Tests for Game-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_generation(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_generation(self, mock_request):
         """Test getting a generation."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -765,12 +794,13 @@ class TestGameMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_generation("generation-i")
+        result = await client.get_generation("generation-i")
 
         assert result["name"] == "generation-i"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_generation_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_generation_list(self, mock_request):
         """Test getting a list of generations."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -781,12 +811,13 @@ class TestGameMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_generation_list(limit=1)
+        result = await client.get_generation_list(limit=1)
 
         assert result["count"] == 9
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pokedex(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pokedex(self, mock_request):
         """Test getting a Pokedex."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -798,12 +829,13 @@ class TestGameMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pokedex("kanto")
+        result = await client.get_pokedex("kanto")
 
         assert result["name"] == "kanto"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_version(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_version(self, mock_request):
         """Test getting a version."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -814,12 +846,13 @@ class TestGameMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_version("red")
+        result = await client.get_version("red")
 
         assert result["name"] == "red"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_version_group(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_version_group(self, mock_request):
         """Test getting a version group."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -830,12 +863,13 @@ class TestGameMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_version_group("red-blue")
+        result = await client.get_version_group("red-blue")
 
         assert result["name"] == "red-blue"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_machine(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_machine(self, mock_request):
         """Test getting a machine."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -848,7 +882,7 @@ class TestGameMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_machine(1)
+        result = await client.get_machine(1)
 
         assert result["move"]["name"] == "mega-punch"
 
@@ -861,8 +895,9 @@ class TestGameMethods:
 class TestLocationMethods:
     """Tests for Location-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_location(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_location(self, mock_request):
         """Test getting a location."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -874,12 +909,13 @@ class TestLocationMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_location("kanto")
+        result = await client.get_location("kanto")
 
         assert result["name"] == "kanto"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_location_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_location_list(self, mock_request):
         """Test getting a list of locations."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -890,12 +926,13 @@ class TestLocationMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_location_list(limit=1)
+        result = await client.get_location_list(limit=1)
 
         assert result["count"] == 50
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_location_area(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_location_area(self, mock_request):
         """Test getting a location area."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -907,12 +944,13 @@ class TestLocationMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_location_area("kanto-route-1")
+        result = await client.get_location_area("kanto-route-1")
 
         assert result["name"] == "kanto-route-1"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_location_area_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_location_area_list(self, mock_request):
         """Test getting a list of location areas."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -923,12 +961,13 @@ class TestLocationMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_location_area_list(limit=1)
+        result = await client.get_location_area_list(limit=1)
 
         assert result["count"] == 500
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_pal_park_area(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_pal_park_area(self, mock_request):
         """Test getting a Pal Park area."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -939,12 +978,13 @@ class TestLocationMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_pal_park_area("forest")
+        result = await client.get_pal_park_area("forest")
 
         assert result["name"] == "forest"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_region(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_region(self, mock_request):
         """Test getting a region."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -956,12 +996,13 @@ class TestLocationMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_region("kanto")
+        result = await client.get_region("kanto")
 
         assert result["name"] == "kanto"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_region_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_region_list(self, mock_request):
         """Test getting a list of regions."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -972,7 +1013,7 @@ class TestLocationMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_region_list(limit=1)
+        result = await client.get_region_list(limit=1)
 
         assert result["count"] == 10
 
@@ -985,8 +1026,9 @@ class TestLocationMethods:
 class TestEncounterMethods:
     """Tests for Encounter-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_encounter_method(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_encounter_method(self, mock_request):
         """Test getting an encounter method."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -997,12 +1039,13 @@ class TestEncounterMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_encounter_method("walk")
+        result = await client.get_encounter_method("walk")
 
         assert result["name"] == "walk"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_encounter_condition(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_encounter_condition(self, mock_request):
         """Test getting an encounter condition."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1013,12 +1056,13 @@ class TestEncounterMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_encounter_condition("swarm")
+        result = await client.get_encounter_condition("swarm")
 
         assert result["name"] == "swarm"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_encounter_condition_value(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_encounter_condition_value(self, mock_request):
         """Test getting an encounter condition value."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1029,7 +1073,7 @@ class TestEncounterMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_encounter_condition_value("swarm-yes")
+        result = await client.get_encounter_condition_value("swarm-yes")
 
         assert result["name"] == "swarm-yes"
 
@@ -1042,8 +1086,9 @@ class TestEncounterMethods:
 class TestEvolutionMethods:
     """Tests for Evolution-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_evolution_chain(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_evolution_chain(self, mock_request):
         """Test getting an evolution chain."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1057,12 +1102,13 @@ class TestEvolutionMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_evolution_chain(1)
+        result = await client.get_evolution_chain(1)
 
         assert result["chain"]["species"]["name"] == "bulbasaur"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_evolution_chain_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_evolution_chain_list(self, mock_request):
         """Test getting a list of evolution chains."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1073,12 +1119,13 @@ class TestEvolutionMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_evolution_chain_list(limit=1)
+        result = await client.get_evolution_chain_list(limit=1)
 
         assert result["count"] == 500
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_evolution_trigger(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_evolution_trigger(self, mock_request):
         """Test getting an evolution trigger."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1089,7 +1136,7 @@ class TestEvolutionMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_evolution_trigger("level-up")
+        result = await client.get_evolution_trigger("level-up")
 
         assert result["name"] == "level-up"
 
@@ -1102,8 +1149,9 @@ class TestEvolutionMethods:
 class TestContestMethods:
     """Tests for Contest-related methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_contest_type(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_contest_type(self, mock_request):
         """Test getting a contest type."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1114,12 +1162,13 @@ class TestContestMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_contest_type("cool")
+        result = await client.get_contest_type("cool")
 
         assert result["name"] == "cool"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_contest_effect(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_contest_effect(self, mock_request):
         """Test getting a contest effect."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1130,12 +1179,13 @@ class TestContestMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_contest_effect(1)
+        result = await client.get_contest_effect(1)
 
         assert result["appeal"] == 4
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_super_contest_effect(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_super_contest_effect(self, mock_request):
         """Test getting a super contest effect."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1146,7 +1196,7 @@ class TestContestMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_super_contest_effect(1)
+        result = await client.get_super_contest_effect(1)
 
         assert result["appeal"] == 4
 
@@ -1159,8 +1209,9 @@ class TestContestMethods:
 class TestMiscMethods:
     """Tests for miscellaneous methods."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_language(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_language(self, mock_request):
         """Test getting a language."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1171,12 +1222,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_language("en")
+        result = await client.get_language("en")
 
         assert result["name"] == "en"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_language_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_language_list(self, mock_request):
         """Test getting a list of languages."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1187,12 +1239,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_language_list(limit=1)
+        result = await client.get_language_list(limit=1)
 
         assert result["count"] == 10
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_growth_rate(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_growth_rate(self, mock_request):
         """Test getting a growth rate."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1203,12 +1256,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_growth_rate("slow")
+        result = await client.get_growth_rate("slow")
 
         assert result["name"] == "slow"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_nature(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_nature(self, mock_request):
         """Test getting a nature."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1221,12 +1275,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_nature("hardy")
+        result = await client.get_nature("hardy")
 
         assert result["name"] == "hardy"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_nature_list(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_nature_list(self, mock_request):
         """Test getting a list of natures."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1237,12 +1292,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_nature_list(limit=1)
+        result = await client.get_nature_list(limit=1)
 
         assert result["count"] == 25
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_characteristic(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_characteristic(self, mock_request):
         """Test getting a characteristic."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1254,12 +1310,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_characteristic(1)
+        result = await client.get_characteristic(1)
 
         assert result["gene_modulo"] == 5
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_egg_group(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_egg_group(self, mock_request):
         """Test getting an egg group."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1270,12 +1327,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_egg_group("monster")
+        result = await client.get_egg_group("monster")
 
         assert result["name"] == "monster"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_gender(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_gender(self, mock_request):
         """Test getting a gender."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1286,12 +1344,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_gender("female")
+        result = await client.get_gender("female")
 
         assert result["name"] == "female"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move_damage_class(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move_damage_class(self, mock_request):
         """Test getting a move damage class."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1302,12 +1361,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move_damage_class("physical")
+        result = await client.get_move_damage_class("physical")
 
         assert result["name"] == "physical"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move_learn_method(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move_learn_method(self, mock_request):
         """Test getting a move learn method."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1318,12 +1378,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move_learn_method("level-up")
+        result = await client.get_move_learn_method("level-up")
 
         assert result["name"] == "level-up"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move_target(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move_target(self, mock_request):
         """Test getting a move target."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1334,12 +1395,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move_target("selected-pokemon")
+        result = await client.get_move_target("selected-pokemon")
 
         assert result["name"] == "selected-pokemon"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move_ailment(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move_ailment(self, mock_request):
         """Test getting a move ailment."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1350,12 +1412,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move_ailment("paralysis")
+        result = await client.get_move_ailment("paralysis")
 
         assert result["name"] == "paralysis"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move_battle_style(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move_battle_style(self, mock_request):
         """Test getting a move battle style."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1366,12 +1429,13 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move_battle_style("attack")
+        result = await client.get_move_battle_style("attack")
 
         assert result["name"] == "attack"
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_get_move_category(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_get_move_category(self, mock_request):
         """Test getting a move category."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1382,7 +1446,7 @@ class TestMiscMethods:
         mock_request.return_value = mock_response
 
         client = PokeAPIClient()
-        result = client.get_move_category("damage")
+        result = await client.get_move_category("damage")
 
         assert result["name"] == "damage"
 
@@ -1395,8 +1459,9 @@ class TestMiscMethods:
 class TestErrorHandling:
     """Tests for error handling."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_resource_not_found_error(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_resource_not_found_error(self, mock_request):
         """Test that ResourceNotFoundError is raised for 404."""
         mock_response = Mock()
         mock_response.status_code = 404
@@ -1406,13 +1471,14 @@ class TestErrorHandling:
         client = PokeAPIClient()
 
         with pytest.raises(ResourceNotFoundError) as exc_info:
-            client.get_pokemon("missing")
+            await client.get_pokemon("missing")
 
         assert exc_info.value.resource_type == "Resource"
         assert exc_info.value.status_code == 404
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_rate_limit_error(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_rate_limit_error(self, mock_request):
         """Test that RateLimitError is raised for 429."""
         mock_response = Mock()
         mock_response.status_code = 429
@@ -1421,12 +1487,13 @@ class TestErrorHandling:
         client = PokeAPIClient()
 
         with pytest.raises(RateLimitError) as exc_info:
-            client.get_pokemon("pikachu")
+            await client.get_pokemon("pikachu")
 
         assert exc_info.value.status_code == 429
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_generic_api_error(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_generic_api_error(self, mock_request):
         """Test that PokeAPIError is raised for other errors."""
         mock_response = Mock()
         mock_response.status_code = 500
@@ -1436,33 +1503,35 @@ class TestErrorHandling:
         client = PokeAPIClient()
 
         with pytest.raises(PokeAPIError) as exc_info:
-            client.get_pokemon("pikachu")
+            await client.get_pokemon("pikachu")
 
         assert exc_info.value.status_code == 500
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_connection_timeout_error(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_connection_timeout_error(self, mock_request):
         """Test that APIConnectionError is raised for timeout."""
-        import requests
+        import httpx
 
-        mock_request.side_effect = requests.exceptions.Timeout()
+        mock_request.side_effect = httpx.TimeoutException("Request timed out")
 
         client = PokeAPIClient()
 
         with pytest.raises(APIConnectionError):
-            client.get_pokemon("pikachu")
+            await client.get_pokemon("pikachu")
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_connection_error(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_connection_error(self, mock_request):
         """Test that APIConnectionError is raised for connection errors."""
-        import requests
+        import httpx
 
-        mock_request.side_effect = requests.exceptions.ConnectionError()
+        mock_request.side_effect = httpx.ConnectError("Connection failed")
 
         client = PokeAPIClient()
 
         with pytest.raises(APIConnectionError):
-            client.get_pokemon("pikachu")
+            await client.get_pokemon("pikachu")
 
 
 # =============================================================================
@@ -1473,8 +1542,9 @@ class TestErrorHandling:
 class TestCachingBehavior:
     """Tests for caching behavior."""
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_cache_hit(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_cache_hit(self, mock_request):
         """Test that cache is used for subsequent requests."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1484,17 +1554,18 @@ class TestCachingBehavior:
         client = PokeAPIClient()
 
         # First request - should hit API
-        result1 = client.get_pokemon("pikachu")
+        result1 = await client.get_pokemon("pikachu")
         assert result1["name"] == "pikachu"
         assert mock_request.call_count == 1
 
         # Second request - should use cache
-        result2 = client.get_pokemon("pikachu")
+        result2 = await client.get_pokemon("pikachu")
         assert result2["name"] == "pikachu"
         assert mock_request.call_count == 1  # Still 1, cache was used
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_cache_disabled(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_cache_disabled(self, mock_request):
         """Test that cache is not used when disabled."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1504,15 +1575,16 @@ class TestCachingBehavior:
         client = PokeAPIClient(enable_cache=False)
 
         # First request
-        result1 = client.get_pokemon("pikachu")
+        result1 = await client.get_pokemon("pikachu")
         assert mock_request.call_count == 1
 
         # Second request - should still hit API (cache disabled)
-        result2 = client.get_pokemon("pikachu")
+        result2 = await client.get_pokemon("pikachu")
         assert mock_request.call_count == 2
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_cache_lru_eviction(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_cache_lru_eviction(self, mock_request):
         """Test that LRU eviction works when cache is full."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1523,19 +1595,20 @@ class TestCachingBehavior:
         client = PokeAPIClient(cache_max_size=3)
 
         # Fill cache to capacity
-        client.get_pokemon("1")
-        client.get_pokemon("2")
-        client.get_pokemon("3")
+        await client.get_pokemon("1")
+        await client.get_pokemon("2")
+        await client.get_pokemon("3")
 
         assert client.get_cache_size() == 3
 
         # Add one more - should evict oldest
-        client.get_pokemon("4")
+        await client.get_pokemon("4")
 
         assert client.get_cache_size() == 3
 
-    @patch("pokeapi_client.requests.Session.request")
-    def test_cache_expiration(self, mock_request):
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_cache_expiration(self, mock_request):
         """Test that expired entries are not used."""
         mock_response = Mock()
         mock_response.status_code = 200
@@ -1546,14 +1619,14 @@ class TestCachingBehavior:
         client = PokeAPIClient(cache_max_age_hours=0.0005)  # ~1.8 seconds
 
         # Add entry to cache
-        result1 = client.get_pokemon("pikachu")
+        result1 = await client.get_pokemon("pikachu")
         assert result1["name"] == "test"
 
         # Wait for cache to expire (longer than cache age)
-        time.sleep(2.0)
+        await asyncio.sleep(2.0)
 
         # Request again - should hit API due to expiration
-        result2 = client.get_pokemon("pikachu")
+        result2 = await client.get_pokemon("pikachu")
         assert result2["name"] == "test"
         assert mock_request.call_count == 2
 
@@ -1566,15 +1639,374 @@ class TestCachingBehavior:
 class TestContextManager:
     """Tests for context manager support."""
 
-    @patch("pokeapi_client.requests.Session.close")
-    def test_context_manager_exit(self, mock_close):
+    @pytest.mark.asyncio
+    async def test_context_manager_exit(self):
         """Test that session is closed when exiting context."""
-        with PokeAPIClient() as client:
-            pass
+        client = PokeAPIClient()
+        # Initialize the client
+        await client._get_client()
+        
+        # Mock the aclose method
+        client._client.aclose = AsyncMock()
+        
+        await client.__aexit__(None, None, None)
+        
+        client._client.aclose.assert_called_once()
 
-        mock_close.assert_called_once()
-
-    def test_context_manager_returns_client(self):
+    @pytest.mark.asyncio
+    async def test_context_manager_returns_client(self):
         """Test that context manager returns the client."""
-        with PokeAPIClient() as client:
+        async with PokeAPIClient() as client:
             assert isinstance(client, PokeAPIClient)
+
+    @pytest.mark.asyncio
+    async def test_close_method(self):
+        """Test that close method properly closes the client."""
+        client = PokeAPIClient()
+        # Initialize the client
+        await client._get_client()
+        
+        # Mock the aclose method
+        client._client.aclose = AsyncMock()
+        
+        await client.close()
+        
+        client._client.aclose.assert_called_once()
+
+
+# =============================================================================
+# Tools Class Tests
+# =============================================================================
+
+
+class TestTools:
+    """Tests for Tools class (OpenWebUI interface)."""
+
+    def test_tools_initialization(self):
+        """Test that Tools class initializes correctly."""
+        from pokeapi_client import Tools
+
+        tools = Tools()
+        assert tools.valves is not None
+        assert tools._client is not None
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_pokemon(self, mock_request):
+        """Test Tools.get_pokemon method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 25,
+            "name": "pikachu",
+            "height": 4,
+            "weight": 60,
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_pokemon("pikachu")
+        data = json.loads(result)
+
+        assert data["name"] == "pikachu"
+        assert data["height"] == 4
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_pokemon_list(self, mock_request):
+        """Test Tools.get_pokemon_list method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "count": 1000,
+            "results": [{"name": "bulbasaur"}],
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_pokemon_list(limit=1)
+        data = json.loads(result)
+
+        assert data["count"] == 1000
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_ability(self, mock_request):
+        """Test Tools.get_ability method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 9,
+            "name": "static",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_ability("static")
+        data = json.loads(result)
+
+        assert data["name"] == "static"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_move(self, mock_request):
+        """Test Tools.get_move method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 87,
+            "name": "thunderbolt",
+            "power": 90,
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_move("thunderbolt")
+        data = json.loads(result)
+
+        assert data["name"] == "thunderbolt"
+        assert data["power"] == 90
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_type(self, mock_request):
+        """Test Tools.get_type method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 13,
+            "name": "electric",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_type("electric")
+        data = json.loads(result)
+
+        assert data["name"] == "electric"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_item(self, mock_request):
+        """Test Tools.get_item method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "name": "potion",
+            "cost": 200,
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_item("potion")
+        data = json.loads(result)
+
+        assert data["name"] == "potion"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_berry(self, mock_request):
+        """Test Tools.get_berry method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "name": "cheri",
+            "growth_time": 3,
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_berry("cheri")
+        data = json.loads(result)
+
+        assert data["name"] == "cheri"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_generation(self, mock_request):
+        """Test Tools.get_generation method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "name": "generation-i",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_generation("generation-i")
+        data = json.loads(result)
+
+        assert data["name"] == "generation-i"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_location(self, mock_request):
+        """Test Tools.get_location method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "name": "kanto",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_location("kanto")
+        data = json.loads(result)
+
+        assert data["name"] == "kanto"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_region(self, mock_request):
+        """Test Tools.get_region method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "name": "kanto",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_region("kanto")
+        data = json.loads(result)
+
+        assert data["name"] == "kanto"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_evolution_chain(self, mock_request):
+        """Test Tools.get_evolution_chain method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "chain": {
+                "species": {"name": "bulbasaur"},
+                "evolves_to": [],
+            },
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_evolution_chain(1)
+        data = json.loads(result)
+
+        assert data["chain"]["species"]["name"] == "bulbasaur"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_nature(self, mock_request):
+        """Test Tools.get_nature method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "name": "hardy",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_nature("hardy")
+        data = json.loads(result)
+
+        assert data["name"] == "hardy"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_stat(self, mock_request):
+        """Test Tools.get_stat method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 1,
+            "name": "hp",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_stat("hp")
+        data = json.loads(result)
+
+        assert data["name"] == "hp"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_get_language(self, mock_request):
+        """Test Tools.get_language method."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": 9,
+            "name": "en",
+        }
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_language("en")
+        data = json.loads(result)
+
+        assert data["name"] == "en"
+
+    @pytest.mark.asyncio
+    @patch("pokeapi_client.httpx.AsyncClient.request", new_callable=AsyncMock)
+    async def test_tools_error_handling(self, mock_request):
+        """Test that Tools methods handle errors gracefully."""
+        from pokeapi_client import Tools
+        import json
+
+        mock_response = Mock()
+        mock_response.status_code = 404
+        mock_request.return_value = mock_response
+
+        tools = Tools()
+        result = await tools.get_pokemon("missing")
+        data = json.loads(result)
+
+        assert "error" in data
