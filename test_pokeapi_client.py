@@ -1647,11 +1647,11 @@ class TestContextManager:
         await client._get_client()
         
         # Mock the aclose method
-        client._client.aclose = AsyncMock()
+        client._client.aclose = AsyncMock() # pyright: ignore[reportOptionalMemberAccess]
         
         await client.__aexit__(None, None, None)
         
-        client._client.aclose.assert_called_once()
+        client._client.aclose.assert_called_once() # pyright: ignore[reportOptionalMemberAccess]
 
     @pytest.mark.asyncio
     async def test_context_manager_returns_client(self):
@@ -1667,11 +1667,11 @@ class TestContextManager:
         await client._get_client()
         
         # Mock the aclose method
-        client._client.aclose = AsyncMock()
+        client._client.aclose = AsyncMock() # pyright: ignore[reportOptionalMemberAccess]
         
         await client.close()
         
-        client._client.aclose.assert_called_once()
+        client._client.aclose.assert_called_once() # pyright: ignore[reportOptionalMemberAccess]
 
 
 # =============================================================================
